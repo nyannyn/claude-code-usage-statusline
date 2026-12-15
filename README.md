@@ -232,11 +232,44 @@ CLAUDE_USAGE_DIRS='/mnt/c/Users/<you>/.claude-usage' node ~/.claude/dashboard.mj
 
 That covers snapshot mode. Don't do the equivalent with `CLAUDE_CONFIG_DIRS` for `--live`: a Windows config dir opened through `/mnt/c` is labelled with the WSL distro's host name, so it collides with the WSL profile of the same dir name. Run `--live` on the Windows side instead.
 
+## Token ledger (optional)
+
+`token-ledger.mjs` scans the Claude Code transcripts on your machine (`~/.claude*/projects/**.jsonl`, subagents included) and totals tokens and an **estimated cost** by conversation topic, day, main conversation vs. dispatched subagents, model, project and profile. Keep-warm conversations (project directory name contains `-claude-keepwarm`) stay out of the rankings and are totalled separately.
+
+**Why schedule `scan`:** Claude Code keeps transcripts for about 30 days by default. The ledger keeps one row per transcript file, so after a file is cleaned up its history stays in the ledger. If you don't scan regularly, whatever gets cleaned up in between is lost.
+
+```bash
+node token-ledger.mjs scan                       # update the ledger (incremental)
+node token-ledger.mjs report [--days N|all] [--json]
+node token-ledger.mjs demo [--json]              # built-in fake data, reads and writes nothing
+```
+
+| Env var | Meaning |
+| --- | --- |
+| `CLAUDE_SL_USAGE_DIR` | usage dir that holds `ledger/files.jsonl` (default `~/.claude-usage`) |
+| `CLAUDE_LEDGER_ROOTS` | config dirs to scan, separated by the OS path delimiter (default: every `$HOME/.claude*` that has a `projects/` dir) |
+| `CLAUDE_LEDGER_TZ` | time zone used to bucket days (default `Asia/Taipei`) |
+| `CLAUDE_LEDGER_PRICES` | path to a JSON file that replaces the built-in price table wholesale |
+
+**Run it hourly.** The installer puts the file at `~/.claude/token-ledger.mjs`. With cron, use an absolute node path (`command -v node` prints it):
+
+```cron
+0 * * * * /abs/path/to/node ~/.claude/token-ledger.mjs scan >> ~/.claude-usage/ledger/cron.log 2>&1
+```
+
+On Windows, create an hourly task in Task Scheduler that runs `node.exe "%USERPROFILE%\.claude\token-ledger.mjs" scan`.
+
+**Dashboard.** When `token-ledger.mjs` sits next to `dashboard.mjs`, the dashboard header gets a "Token usage" link. The page is `/tokens?days=7|14|30|90|all` and the JSON is `/api/tokens`. Without the file the feature doesn't appear. A dashboard running on Windows also reads each WSL distro's ledger.
+
+**Limits.** Costs are estimated from Claude API list prices. Subscription plans aren't billed that way, so use the numbers to compare sizes, not as a bill. The price table lives in one place in the file and needs updating when official prices change. Fast mode, US-only inference (1.1x) and the Haiku 5.5 tier above 100K prompt tokens are not modeled.
+
+**Privacy.** Everything stays on your machine; the dashboard listens on 127.0.0.1 only.
+
 ## How it works
 
 The installer:
 
-1. Writes the status line script to `~/.claude/statusline-limits.mjs`.
+1. Writes the status line script to `~/.claude/statusline-limits.mjs` (and `dashboard.mjs` and `token-ledger.mjs` next to it).
 2. Detects the current Node.js path (`process.execPath`) and home directory, then builds a machine-specific command.
 3. Merges a `statusLine` entry into `~/.claude/settings.json`, leaving your other settings untouched.
 
@@ -286,13 +319,13 @@ Remove the `statusLine` key from `~/.claude/settings.json` (and optionally delet
 
 ## Development
 
-The status line script and the dashboard are embedded in `install.mjs` as the `SCRIPT_B64` and `DASHBOARD_B64` constants. After editing either source file, re-embed both:
+The status line script, the dashboard and the token ledger are embedded in `install.mjs` as the `SCRIPT_B64`, `DASHBOARD_B64` and `LEDGER_B64` constants. After editing any of the three source files, re-embed all of them:
 
 ```bash
 node -e "
 const fs = require('fs');
 let s = fs.readFileSync('install.mjs', 'utf8');
-for (const [c, f] of [['SCRIPT_B64', 'statusline-limits.mjs'], ['DASHBOARD_B64', 'dashboard.mjs']])
+for (const [c, f] of [['SCRIPT_B64', 'statusline-limits.mjs'], ['DASHBOARD_B64', 'dashboard.mjs'], ['LEDGER_B64', 'token-ledger.mjs']])
   s = s.replace(new RegExp('const ' + c + ' =\\r?\\n  \"[A-Za-z0-9+/=]+\";'),
     'const ' + c + ' =\n  \"' + fs.readFileSync(f).toString('base64') + '\";');
 fs.writeFileSync('install.mjs', s);
@@ -301,7 +334,7 @@ fs.writeFileSync('install.mjs', s);
 
 Forgetting that step is invisible — the repo looks fine, the tests pass, and
 `curl | node` installs the previous version of the script. `node tests/check-embed.mjs`
-decodes both blobs and compares them with the sources; CI runs it on every push and
+decodes all three blobs and compares them with the sources; CI runs it on every push and
 pull request together with `bash tests/test-statusline.sh`.
 
 ## Similar projects

@@ -145,6 +145,24 @@ dir; temporary ones stay in the flex slot.
   To hide without deleting, set `CLAUDE_SL_IGNORE` (profile key, `;`-separated) or
   `CLAUDE_SL_MAX_AGE_DAYS` (drop snapshot-only cards older than N days).
 
+## 4b. Token ledger (optional)
+
+The installer also drops `~/.claude/token-ledger.mjs`. It totals tokens and an
+*estimated* cost (API list prices, not what a subscription is billed) from the
+local transcripts. It is optional — only bring it up if the user asks where their
+tokens go. Preview with fake data first (reads and writes nothing):
+
+```bash
+node ~/.claude/token-ledger.mjs demo
+```
+
+If they want it, run `node ~/.claude/token-ledger.mjs scan` once, then **set up a
+schedule** (hourly): Claude Code deletes transcripts after ~30 days and the ledger
+only remembers what it has scanned. cron needs an absolute node path
+(`command -v node`); on Windows use Task Scheduler. `report [--days N|all] [--json]`
+prints the result; with the file next to `dashboard.mjs`, the dashboard gains a
+`/tokens` page. Env vars and caveats are in the README section "Token ledger".
+
 ## 5. If the status line stays blank afterwards
 
 A `statusLine` entry in a project's `.claude/settings.json` or

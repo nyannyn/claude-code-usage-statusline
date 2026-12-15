@@ -210,6 +210,39 @@ CLAUDE_USAGE_DIRS='/mnt/c/Users/<你的帳號>/.claude-usage' node ~/.claude/das
 
 這只解決快照模式。`--live` 不要比照辦理去設 `CLAUDE_CONFIG_DIRS`:透過 `/mnt/c` 開啟的 Windows config 目錄會被標成 WSL distro 的主機名,和同名的 WSL profile 撞在一起。`--live` 請在 Windows 那邊跑。
 
+## 用量明細（選用）
+
+`token-ledger.mjs` 會掃你本機的 Claude Code 對話紀錄(`~/.claude*/projects/**.jsonl`,含 subagents),依對話主題、日期、主對話與派工、模型、專案、profile 統計 token 與**估算金額**。保溫類對話(專案目錄名含 `-claude-keepwarm`)不進排行,另外列一筆合計。
+
+**為什麼要定時 scan:** Claude Code 預設只保留約 30 天的紀錄。帳本是以檔案為單位保留的,紀錄檔被清掉之後,歷史仍然留在帳本裡;但如果很久沒掃,中間被清掉的就補不回來了。
+
+```bash
+node token-ledger.mjs scan                       # 更新帳本(增量)
+node token-ledger.mjs report [--days N|all] [--json]
+node token-ledger.mjs demo [--json]              # 內建假資料,不讀也不寫任何檔案
+```
+
+| 環境變數 | 用途 |
+| --- | --- |
+| `CLAUDE_SL_USAGE_DIR` | 放 `ledger/files.jsonl` 的用量目錄(預設 `~/.claude-usage`) |
+| `CLAUDE_LEDGER_ROOTS` | 要掃的 config 目錄,用系統的路徑分隔符號隔開(預設:`$HOME` 底下每個有 `projects/` 的 `.claude*`) |
+| `CLAUDE_LEDGER_TZ` | 算「哪一天」用的時區(預設 `Asia/Taipei`) |
+| `CLAUDE_LEDGER_PRICES` | 一個 JSON 檔路徑,整份取代內建價格表 |
+
+**每小時跑一次。** 安裝程式會把檔案放在 `~/.claude/token-ledger.mjs`。用 cron 的話,node 請寫絕對路徑(`command -v node` 可以查到):
+
+```cron
+0 * * * * /abs/path/to/node ~/.claude/token-ledger.mjs scan >> ~/.claude-usage/ledger/cron.log 2>&1
+```
+
+Windows 用「工作排程器」建一個每小時執行的工作,內容是 `node.exe "%USERPROFILE%\.claude\token-ledger.mjs" scan`。
+
+**儀表板。** `token-ledger.mjs` 跟 `dashboard.mjs` 放在同一個目錄時,儀表板頁首會多一個「用量明細」連結。頁面是 `/tokens?days=7|14|30|90|all`,JSON 是 `/api/tokens`;沒有這個檔就不會出現這個功能。跑在 Windows 上的儀表板也會讀各個 WSL distro 的帳本。
+
+**限制。** 金額是依 Claude API 牌價估算的;訂閱方案實際不是這樣收費,所以數字只適合拿來比大小,不是帳單。價格表在檔案裡的一個地方,官方調價時要跟著改。Fast mode、僅限美國推論的 1.1 倍加價、Haiku 5.5 提示超過 100K 的分級價都沒有算進去。
+
+**隱私。** 全部都在你自己的電腦上處理,儀表板只聽 127.0.0.1。
+
 ## 運作方式
 
 安裝器會:
@@ -264,13 +297,13 @@ CLAUDE_USAGE_DIRS='/mnt/c/Users/<你的帳號>/.claude-usage' node ~/.claude/das
 
 ## 開發
 
-狀態列腳本與儀表板以 `install.mjs` 中的 `SCRIPT_B64`、`DASHBOARD_B64` 常數內嵌。修改任一原始碼後重新嵌入:
+狀態列腳本與儀表板以 `install.mjs` 中的 `SCRIPT_B64`、`DASHBOARD_B64`、`LEDGER_B64` 常數內嵌(用量明細 `token-ledger.mjs` 也是)。修改任一原始碼後,三個一起重新嵌入:
 
 ```bash
 node -e "
 const fs = require('fs');
 let s = fs.readFileSync('install.mjs', 'utf8');
-for (const [c, f] of [['SCRIPT_B64', 'statusline-limits.mjs'], ['DASHBOARD_B64', 'dashboard.mjs']])
+for (const [c, f] of [['SCRIPT_B64', 'statusline-limits.mjs'], ['DASHBOARD_B64', 'dashboard.mjs'], ['LEDGER_B64', 'token-ledger.mjs']])
   s = s.replace(new RegExp('const ' + c + ' =\\r?\\n  \"[A-Za-z0-9+/=]+\";'),
     'const ' + c + ' =\n  \"' + fs.readFileSync(f).toString('base64') + '\";');
 fs.writeFileSync('install.mjs', s);
@@ -278,7 +311,7 @@ fs.writeFileSync('install.mjs', s);
 ```
 
 漏做這一步是看不出來的——repo 一切正常、測試全過，但 `curl | node` 裝到的是舊版腳本。
-`node tests/check-embed.mjs` 會把兩個 blob 解碼回來跟原始檔比對;CI 在每次 push 與
+`node tests/check-embed.mjs` 會把三個 blob 解碼回來跟原始檔比對;CI 在每次 push 與
 pull request 都會跑它,連同 `bash tests/test-statusline.sh`。
 
 ## 類似專案
