@@ -102,6 +102,10 @@ function listRoots() {
   return out;
 }
 
+// Bump when the parser changes what it counts: rows from an older parser are
+// re-read if their file still exists (deleted files keep their old numbers).
+const PARSER = 2;
+
 const safeDir = (d) => { try { return readdirSync(d, { withFileTypes: true }); } catch { return []; } };
 
 // Every transcript file under a config dir. Only *.jsonl: the agent-*.meta.json
@@ -116,11 +120,16 @@ function listFiles(root) {
       if (e.isFile() && e.name.endsWith(".jsonl")) {
         files.push({ path: join(pdir, e.name), profile, project: pd.name, sessionId: e.name.slice(0, -6), sub: false });
       } else if (e.isDirectory()) {
-        for (const s of safeDir(join(pdir, e.name, "subagents"))) {
-          if (s.isFile() && s.name.startsWith("agent-") && s.name.endsWith(".jsonl")) {
-            files.push({ path: join(pdir, e.name, "subagents", s.name), profile, project: pd.name, sessionId: e.name, sub: true });
+        // workflow runs nest their agents deeper: subagents/workflows/<run>/agent-*.jsonl
+        const walk = (d) => {
+          for (const s of safeDir(d)) {
+            if (s.isDirectory()) walk(join(d, s.name));
+            else if (s.isFile() && s.name.startsWith("agent-") && s.name.endsWith(".jsonl")) {
+              files.push({ path: join(d, s.name), profile, project: pd.name, sessionId: e.name, sub: true });
+            }
           }
-        }
+        };
+        walk(join(pdir, e.name, "subagents"));
       }
     }
   }
@@ -137,7 +146,7 @@ const isRealUserTurn = (j) => {
 
 async function readTranscript(meta, st, tz) {
   const row = {
-    path: meta.path, mtimeMs: st.mtimeMs, size: st.size, profile: meta.profile, project: meta.project,
+    v: PARSER, path: meta.path, mtimeMs: st.mtimeMs, size: st.size, profile: meta.profile, project: meta.project,
     sessionId: meta.sessionId, sub: meta.sub, title: "", firstTs: "", lastTs: "", turns: 0, ctxPeak: 0,
     compactions: 0, keepwarm: meta.project.includes("-claude-keepwarm"), buckets: {},
   };
@@ -163,17 +172,21 @@ async function readTranscript(meta, st, tz) {
         seen.add(id);
       }
       const u = j.message.usage;
-      const cc = u.cache_creation_input_tokens || 0;
-      const d = u.cache_creation;
-      // older records lack the 5m/1h split: the whole write counts as 5m
-      const c1h = d ? d.ephemeral_1h_input_tokens || 0 : 0;
-      const c5m = d ? d.ephemeral_5m_input_tokens || 0 : cc;
-      const inp = u.input_tokens || 0, out = u.output_tokens || 0, cr = u.cache_read_input_tokens || 0;
       const day = dayOf(j.timestamp, tz) || dayOf(st.mtimeMs, tz);
-      const k = `${day}|${j.message.model || "unknown"}`;
-      const b = (row.buckets[k] ||= [0, 0, 0, 0, 0]);
-      b[0] += inp; b[1] += out; b[2] += cr; b[3] += c5m; b[4] += c1h;
-      if (!meta.sub) row.ctxPeak = Math.max(row.ctxPeak, inp + cr + c5m + c1h);
+      // A request that called the advisor tool reports only the executor's tokens
+      // at the top level; the advisor's own (billed at its own model) live only in
+      // usage.iterations, and the top-level 5m/1h split covers just the first
+      // iteration. So when iterations exist, they are the source of truth.
+      const parts = Array.isArray(u.iterations) && u.iterations.length ? u.iterations : [u];
+      for (const p of parts) {
+        const cc = p.cache_creation_input_tokens || 0;
+        const c1h = Math.min(cc, p.cache_creation?.ephemeral_1h_input_tokens || 0);
+        const k = `${day}|${p.model || j.message.model || "unknown"}`;
+        const b = (row.buckets[k] ||= [0, 0, 0, 0, 0]);
+        // whatever the split doesn't name as 1h is priced as 5m (older records have no split)
+        b[0] += p.input_tokens || 0; b[1] += p.output_tokens || 0; b[2] += p.cache_read_input_tokens || 0; b[3] += cc - c1h; b[4] += c1h;
+      }
+      if (!meta.sub) row.ctxPeak = Math.max(row.ctxPeak, (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0));
     }
   }
   row.title = custom || ai;
@@ -203,7 +216,7 @@ export async function scan({ log = console.log } = {}) {
       try {
         const st = statSync(meta.path);
         const old = map.get(meta.path);
-        if (old && old.mtimeMs === st.mtimeMs && old.size === st.size) continue;
+        if (old && old.v === PARSER && old.mtimeMs === st.mtimeMs && old.size === st.size) continue;
         map.set(meta.path, await readTranscript(meta, st, tz));
         reread++;
       } catch (e) {

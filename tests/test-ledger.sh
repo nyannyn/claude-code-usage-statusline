@@ -157,6 +157,27 @@ has "AC3c report shows — for the unpriced row" "$R1" "—"
 has "AC3c report footnote 部分模型無價格" "$R1" "部分模型無價格"
 check "AC3c empty built-in PRICES: everything null (no numbers invented)" "$(rep | J "j.sessions.every(s=>s.cost===null)")" "true"
 
+# --- ADV advisor requests: iterations are the source of truth -------------------
+# Shape copied from a real transcript: top level carries only the executor's
+# input/output, and its 5m/1h split covers just the first iteration.
+scn sadv; node - "$R" "$TMP/fx.mjs" <<'NODE'
+const [root, fx] = process.argv.slice(2);
+const { asst, put } = await import(fx);
+const it = (i, o, cr, cc, c5, c1, extra = {}) => ({ input_tokens: i, output_tokens: o, cache_read_input_tokens: cr, cache_creation_input_tokens: cc, cache_creation: { ephemeral_5m_input_tokens: c5, ephemeral_1h_input_tokens: c1 }, type: "message", ...extra });
+const usage = {
+  input_tokens: 4, output_tokens: 300, cache_read_input_tokens: 1500, cache_creation_input_tokens: 70,
+  cache_creation: { ephemeral_5m_input_tokens: 20, ephemeral_1h_input_tokens: 0 },
+  iterations: [it(2, 100, 500, 20, 20, 0), it(9000, 40, 0, 0, 0, 0, { type: "advisor_message", model: "adv-m" }), it(2, 200, 1000, 50, 0, 50)],
+};
+put(root + "/.claude-a/projects/-p/adv.jsonl", asst("a1", "exec-m", "2026-12-14T03:00:00Z", usage));
+// workflow runs nest their agents one level deeper
+put(root + "/.claude-a/projects/-p/adv/subagents/workflows/wf_1/agent-w.jsonl", asst("w1", "exec-m", "2026-12-14T03:00:00Z", { input_tokens: 7, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }));
+NODE
+scan >/dev/null
+check "WF nested workflow agent counted as sub of its session" "$(rep | J "j.sessions[0].sub.total")" "7"
+keysA() { node -e 'const fs=require("fs");const r=fs.readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse).find(r=>!r.sub);console.log(JSON.stringify(r.buckets))' "$U/ledger/files.jsonl"; }
+check "ADV executor and advisor tokens bucketed per model, 5m/1h from each iteration" "$(keysA)" '{"2026-12-14|exec-m":[4,300,1500,20,50],"2026-12-14|adv-m":[9000,40,0,0,0]}'
+
 # --- AC4 history survives deletion ------------------------------------------------
 scn s4; mkmain "$R"; scan >/dev/null
 before="$(rep | J "j.sessions")"
