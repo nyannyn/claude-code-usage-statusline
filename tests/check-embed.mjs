@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// install.mjs ships statusline-limits.mjs and dashboard.mjs as base64 blobs so the
-// installer stays a single curl-able file. That means editing either source ships
+// install.mjs ships statusline-limits.mjs, dashboard.mjs and token-ledger.mjs as base64 blobs so the
+// installer stays a single curl-able file. That means editing any source ships
 // nothing until the blob is regenerated — and a stale blob is invisible: the repo
 // looks healthy, the tests pass, and `curl | node` installs the old code. This is
 // the check for exactly that. Re-embed with the snippet in README "Development".
@@ -14,6 +14,7 @@ let stale = 0;
 for (const [name, file] of [
   ["SCRIPT_B64", "statusline-limits.mjs"],
   ["DASHBOARD_B64", "dashboard.mjs"],
+  ["LEDGER_B64", "token-ledger.mjs"],
 ]) {
   const m = install.match(new RegExp(`const ${name} =\\r?\\n  "([A-Za-z0-9+/=]+)";`));
   if (!m) {

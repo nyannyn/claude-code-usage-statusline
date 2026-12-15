@@ -19,6 +19,8 @@ jobs:
         run: node tests/check-embed.mjs
       - name: status line tests
         run: bash tests/test-statusline.sh
+      - name: token ledger tests
+        run: bash tests/test-ledger.sh
 
   # "Native on Windows, no bash required" is a headline claim; run the product path
   # there for real rather than trusting that Node is Node.
@@ -32,3 +34,5 @@ jobs:
       - run: node tests/check-embed.mjs
       - name: renders a line
         run: node statusline-limits.mjs zh all demo
+      - name: token ledger runs on Windows
+        run: node token-ledger.mjs demo
