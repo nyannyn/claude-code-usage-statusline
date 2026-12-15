@@ -176,6 +176,7 @@ NODE
 scan >/dev/null
 check "WF nested workflow agent counted as sub of its session" "$(rep | J "j.sessions[0].sub.total")" "7"
 keysA() { node -e 'const fs=require("fs");const r=fs.readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse).find(r=>!r.sub);console.log(JSON.stringify(r.buckets))' "$U/ledger/files.jsonl"; }
+check "ADV ctxPeak is the largest single executor call (2+1000+50), not the summed top level" "$(rep | J "j.sessions[0].ctxPeak")" "1052"
 check "ADV executor and advisor tokens bucketed per model, 5m/1h from each iteration" "$(keysA)" '{"2026-12-14|exec-m":[4,300,1500,20,50],"2026-12-14|adv-m":[9000,40,0,0,0]}'
 
 # --- AC4 history survives deletion ------------------------------------------------

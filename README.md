@@ -247,7 +247,7 @@ node token-ledger.mjs demo [--json]              # built-in fake data, reads and
 | Env var | Meaning |
 | --- | --- |
 | `CLAUDE_SL_USAGE_DIR` | usage dir that holds `ledger/files.jsonl` (default `~/.claude-usage`) |
-| `CLAUDE_LEDGER_ROOTS` | config dirs to scan, separated by the OS path delimiter (default: every `$HOME/.claude*` that has a `projects/` dir) |
+| `CLAUDE_LEDGER_ROOTS` | config dirs to scan, separated by the OS path delimiter (default: every `$HOME/.claude*` that has a `projects/` dir). Point at the config dir itself, e.g. `~/.claude:~/.claude-work`, not its parent |
 | `CLAUDE_LEDGER_TZ` | time zone used to bucket days (default `Asia/Taipei`) |
 | `CLAUDE_LEDGER_PRICES` | path to a JSON file that replaces the built-in price table wholesale |
 
@@ -257,11 +257,11 @@ node token-ledger.mjs demo [--json]              # built-in fake data, reads and
 0 * * * * /abs/path/to/node ~/.claude/token-ledger.mjs scan >> ~/.claude-usage/ledger/cron.log 2>&1
 ```
 
-On Windows, create an hourly task in Task Scheduler that runs `node.exe "%USERPROFILE%\.claude\token-ledger.mjs" scan`.
+On Windows, create an hourly task in Task Scheduler that runs `node.exe "%USERPROFILE%\.claude\token-ledger.mjs" scan` (not tested yet).
 
 **Dashboard.** When `token-ledger.mjs` sits next to `dashboard.mjs`, the dashboard header gets a "Token usage" link. The page is `/tokens?days=7|14|30|90|all` and the JSON is `/api/tokens`. Without the file the feature doesn't appear. A dashboard running on Windows also reads each WSL distro's ledger.
 
-**Limits.** Costs are estimated from Claude API list prices. Subscription plans aren't billed that way, so use the numbers to compare sizes, not as a bill. The price table lives in one place in the file and needs updating when official prices change. Fast mode, US-only inference (1.1x) and the Haiku 5.5 tier above 100K prompt tokens are not modeled.
+**Limits.** Costs are estimated from Claude API list prices. Subscription plans aren't billed that way, so use the numbers to compare sizes, not as a bill. The price table lives in one place in the file and needs updating when official prices change. Fast mode, US-only inference (1.1x) and the Haiku 5.5 tier above 100K prompt tokens are not modeled. Advisor-tool tokens are counted under the advisor's own model. Runs that save no transcript (e.g. `claude -p --no-session-persistence`) never show up. A forked subagent can repeat one of its parent's messages, which is then counted twice — a rounding error in practice.
 
 **Privacy.** Everything stays on your machine; the dashboard listens on 127.0.0.1 only.
 

@@ -104,7 +104,7 @@ function listRoots() {
 
 // Bump when the parser changes what it counts: rows from an older parser are
 // re-read if their file still exists (deleted files keep their old numbers).
-const PARSER = 2;
+const PARSER = 3;
 
 const safeDir = (d) => { try { return readdirSync(d, { withFileTypes: true }); } catch { return []; } };
 
@@ -186,7 +186,8 @@ async function readTranscript(meta, st, tz) {
         // whatever the split doesn't name as 1h is priced as 5m (older records have no split)
         b[0] += p.input_tokens || 0; b[1] += p.output_tokens || 0; b[2] += p.cache_read_input_tokens || 0; b[3] += cc - c1h; b[4] += c1h;
       }
-      if (!meta.sub) row.ctxPeak = Math.max(row.ctxPeak, (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0));
+      // context size = one executor call's prompt; the top level sums several calls when an advisor ran
+      if (!meta.sub) for (const p of parts) if (!p.type || p.type === "message") row.ctxPeak = Math.max(row.ctxPeak, (p.input_tokens || 0) + (p.cache_read_input_tokens || 0) + (p.cache_creation_input_tokens || 0));
     }
   }
   row.title = custom || ai;

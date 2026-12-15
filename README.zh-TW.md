@@ -225,7 +225,7 @@ node token-ledger.mjs demo [--json]              # 內建假資料,不讀也不�
 | 環境變數 | 用途 |
 | --- | --- |
 | `CLAUDE_SL_USAGE_DIR` | 放 `ledger/files.jsonl` 的用量目錄(預設 `~/.claude-usage`) |
-| `CLAUDE_LEDGER_ROOTS` | 要掃的 config 目錄,用系統的路徑分隔符號隔開(預設:`$HOME` 底下每個有 `projects/` 的 `.claude*`) |
+| `CLAUDE_LEDGER_ROOTS` | 要掃的 config 目錄,用系統的路徑分隔符號隔開(預設:`$HOME` 底下每個有 `projects/` 的 `.claude*`)。要指到 config 目錄本身,例如 `~/.claude:~/.claude-work`,不是它的上一層 |
 | `CLAUDE_LEDGER_TZ` | 算「哪一天」用的時區(預設 `Asia/Taipei`) |
 | `CLAUDE_LEDGER_PRICES` | 一個 JSON 檔路徑,整份取代內建價格表 |
 
@@ -235,11 +235,11 @@ node token-ledger.mjs demo [--json]              # 內建假資料,不讀也不�
 0 * * * * /abs/path/to/node ~/.claude/token-ledger.mjs scan >> ~/.claude-usage/ledger/cron.log 2>&1
 ```
 
-Windows 用「工作排程器」建一個每小時執行的工作,內容是 `node.exe "%USERPROFILE%\.claude\token-ledger.mjs" scan`。
+Windows 用「工作排程器」建一個每小時執行的工作,內容是 `node.exe "%USERPROFILE%\.claude\token-ledger.mjs" scan`(尚未實測)。
 
 **儀表板。** `token-ledger.mjs` 跟 `dashboard.mjs` 放在同一個目錄時,儀表板頁首會多一個「用量明細」連結。頁面是 `/tokens?days=7|14|30|90|all`,JSON 是 `/api/tokens`;沒有這個檔就不會出現這個功能。跑在 Windows 上的儀表板也會讀各個 WSL distro 的帳本。
 
-**限制。** 金額是依 Claude API 牌價估算的;訂閱方案實際不是這樣收費,所以數字只適合拿來比大小,不是帳單。價格表在檔案裡的一個地方,官方調價時要跟著改。Fast mode、僅限美國推論的 1.1 倍加價、Haiku 5.5 提示超過 100K 的分級價都沒有算進去。
+**限制。** 金額是依 Claude API 牌價估算的;訂閱方案實際不是這樣收費,所以數字只適合拿來比大小,不是帳單。價格表在檔案裡的一個地方,官方調價時要跟著改。Fast mode、僅限美國推論的 1.1 倍加價、Haiku 5.5 提示超過 100K 的分級價都沒有算進去。advisor 工具用掉的 token 算在 advisor 自己的模型下。沒有留下對話紀錄的執行(例如 `claude -p --no-session-persistence`)不會被算到。fork 出來的派工可能重複母對話的一則訊息,那一則會被算兩次,實際影響可以忽略。
 
 **隱私。** 全部都在你自己的電腦上處理,儀表板只聽 127.0.0.1。
 
