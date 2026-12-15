@@ -504,12 +504,12 @@ function demoRows(now, tz) {
       turns: sub ? 0 : turns, ctxPeak: 150000, compactions: 1, keepwarm: kw, buckets,
     });
   };
-  mk(".claude-a", "-home-x-web-app", "s1", false, "重構登入流程 Refactor login flow", 42, [[0, "demo-large", [900, 52000, 8200000, 310000, 0]], [3, "demo-large", [400, 30000, 4100000, 150000, 90000]]]);
-  mk(".claude-a", "-home-x-web-app", "s1", true, "", 0, [[0, "demo-small", [300, 21000, 1500000, 90000, 0]]]);
-  mk(".claude-a", "-home-x-docs", "s2", false, "Write the README 撰寫說明文件", 15, [[1, "demo-large", [200, 9000, 1200000, 60000, 0]]]);
-  mk(".claude-b", "-home-x-data", "s3", false, "資料管線除錯", 28, [[2, "demo-large", [500, 40000, 5000000, 200000, 0]], [2, "<synthetic>", [0, 0, 0, 0, 0]]]);
-  mk(".claude-b", "-home-x-data", "s3", true, "", 0, [[2, "demo-small", [100, 8000, 700000, 40000, 0]]]);
-  mk(".claude-b", "-home-x--claude-keepwarm", "kw1", false, "", 60, [[0, "demo-small", [10, 20, 400000, 5000, 0]], [1, "demo-small", [10, 20, 400000, 5000, 0]]], true);
+  mk(".claude-a", "-home-x-web-app", "s1", false, "重構登入流程 Refactor login flow", 42, [[0, "claude-opus-5-5", [900, 52000, 8200000, 310000, 0]], [3, "claude-opus-5-5", [400, 30000, 4100000, 150000, 90000]]]);
+  mk(".claude-a", "-home-x-web-app", "s1", true, "", 0, [[0, "claude-sonnet-5-5", [300, 21000, 1500000, 90000, 0]]]);
+  mk(".claude-a", "-home-x-docs", "s2", false, "Write the README 撰寫說明文件", 15, [[1, "claude-opus-5-5", [200, 9000, 1200000, 60000, 0]]]);
+  mk(".claude-b", "-home-x-data", "s3", false, "資料管線除錯", 28, [[2, "claude-opus-5-5", [500, 40000, 5000000, 200000, 0]], [2, "<synthetic>", [0, 0, 0, 0, 0]]]);
+  mk(".claude-b", "-home-x-data", "s3", true, "", 0, [[2, "claude-sonnet-5-5", [100, 8000, 700000, 40000, 0]]]);
+  mk(".claude-b", "-home-x--claude-keepwarm", "kw1", false, "", 60, [[0, "claude-sonnet-5-5", [10, 20, 400000, 5000, 0]], [1, "claude-sonnet-5-5", [10, 20, 400000, 5000, 0]]], true);
   return rows;
 }
 

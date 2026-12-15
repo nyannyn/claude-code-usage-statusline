@@ -238,23 +238,25 @@ That covers snapshot mode. Don't do the equivalent with `CLAUDE_CONFIG_DIRS` for
 
 **Why schedule `scan`:** Claude Code keeps transcripts for about 30 days by default. The ledger keeps one row per transcript file, so after a file is cleaned up its history stays in the ledger. If you don't scan regularly, whatever gets cleaned up in between is lost.
 
+The installer (see Install above) puts the script at `~/.claude/token-ledger.mjs` next to the dashboard. Output labels are in Traditional Chinese for now.
+
 ```bash
-node token-ledger.mjs scan                       # update the ledger (incremental)
-node token-ledger.mjs report [--days N|all] [--json]
-node token-ledger.mjs demo [--json]              # built-in fake data, reads and writes nothing
+node ~/.claude/token-ledger.mjs scan             # update the ledger (incremental)
+node ~/.claude/token-ledger.mjs report [--days N|all] [--json]   # default: last 14 days
+node ~/.claude/token-ledger.mjs demo [--json]    # built-in fake data, reads and writes nothing
 ```
 
 | Env var | Meaning |
 | --- | --- |
 | `CLAUDE_SL_USAGE_DIR` | usage dir that holds `ledger/files.jsonl` (default `~/.claude-usage`) |
 | `CLAUDE_LEDGER_ROOTS` | config dirs to scan, separated by the OS path delimiter (default: every `$HOME/.claude*` that has a `projects/` dir). Point at the config dir itself, e.g. `~/.claude:~/.claude-work`, not its parent |
-| `CLAUDE_LEDGER_TZ` | time zone used to bucket days (default `Asia/Taipei`) |
+| `CLAUDE_LEDGER_TZ` | time zone used to bucket days (default `Asia/Taipei` — set it if you live elsewhere, or days shift) |
 | `CLAUDE_LEDGER_PRICES` | path to a JSON file that replaces the built-in price table wholesale |
 
-**Run it hourly.** The installer puts the file at `~/.claude/token-ledger.mjs`. With cron, use an absolute node path (`command -v node` prints it):
+**Run it hourly.** With cron, use an absolute node path (`command -v node` prints it). The `mkdir` matters: the log's directory must exist before the redirect opens it.
 
 ```cron
-0 * * * * /abs/path/to/node ~/.claude/token-ledger.mjs scan >> ~/.claude-usage/ledger/cron.log 2>&1
+0 * * * * mkdir -p "$HOME/.claude-usage/ledger" && /abs/path/to/node "$HOME/.claude/token-ledger.mjs" scan >> "$HOME/.claude-usage/ledger/cron.log" 2>&1
 ```
 
 On Windows, create an hourly task in Task Scheduler that runs `node.exe "%USERPROFILE%\.claude\token-ledger.mjs" scan` (not tested yet).

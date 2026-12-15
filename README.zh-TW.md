@@ -216,23 +216,25 @@ CLAUDE_USAGE_DIRS='/mnt/c/Users/<你的帳號>/.claude-usage' node ~/.claude/das
 
 **為什麼要定時 scan:** Claude Code 預設只保留約 30 天的紀錄。帳本是以檔案為單位保留的,紀錄檔被清掉之後,歷史仍然留在帳本裡;但如果很久沒掃,中間被清掉的就補不回來了。
 
+安裝程式(見上方安裝一節)會把它放在 `~/.claude/token-ledger.mjs`,跟儀表板同一個目錄。
+
 ```bash
-node token-ledger.mjs scan                       # 更新帳本(增量)
-node token-ledger.mjs report [--days N|all] [--json]
-node token-ledger.mjs demo [--json]              # 內建假資料,不讀也不寫任何檔案
+node ~/.claude/token-ledger.mjs scan             # 更新帳本(增量)
+node ~/.claude/token-ledger.mjs report [--days N|all] [--json]   # 預設近 14 天
+node ~/.claude/token-ledger.mjs demo [--json]    # 內建假資料,不讀也不寫任何檔案
 ```
 
 | 環境變數 | 用途 |
 | --- | --- |
 | `CLAUDE_SL_USAGE_DIR` | 放 `ledger/files.jsonl` 的用量目錄(預設 `~/.claude-usage`) |
 | `CLAUDE_LEDGER_ROOTS` | 要掃的 config 目錄,用系統的路徑分隔符號隔開(預設:`$HOME` 底下每個有 `projects/` 的 `.claude*`)。要指到 config 目錄本身,例如 `~/.claude:~/.claude-work`,不是它的上一層 |
-| `CLAUDE_LEDGER_TZ` | 算「哪一天」用的時區(預設 `Asia/Taipei`) |
+| `CLAUDE_LEDGER_TZ` | 算「哪一天」用的時區(預設 `Asia/Taipei`;不在台灣時區請設定,否則日期會錯開) |
 | `CLAUDE_LEDGER_PRICES` | 一個 JSON 檔路徑,整份取代內建價格表 |
 
-**每小時跑一次。** 安裝程式會把檔案放在 `~/.claude/token-ledger.mjs`。用 cron 的話,node 請寫絕對路徑(`command -v node` 可以查到):
+**每小時跑一次。** 用 cron 的話,node 請寫絕對路徑(`command -v node` 可以查到)。前面的 `mkdir` 不能省:log 的目錄要先存在,導向才開得了檔。
 
 ```cron
-0 * * * * /abs/path/to/node ~/.claude/token-ledger.mjs scan >> ~/.claude-usage/ledger/cron.log 2>&1
+0 * * * * mkdir -p "$HOME/.claude-usage/ledger" && /abs/path/to/node "$HOME/.claude/token-ledger.mjs" scan >> "$HOME/.claude-usage/ledger/cron.log" 2>&1
 ```
 
 Windows 用「工作排程器」建一個每小時執行的工作,內容是 `node.exe "%USERPROFILE%\.claude\token-ledger.mjs" scan`(尚未實測)。
