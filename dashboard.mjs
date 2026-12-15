@@ -62,6 +62,8 @@ const LIVE = !DEMO && args.includes("--live");
 const OPEN = !args.includes("--no-open");
 const portIdx = args.indexOf("--port");
 const PORT = portIdx >= 0 ? Number(args[portIdx + 1]) || 3777 : 3777;
+// Optional token ledger page (token-ledger.mjs next to this file); absent or broken → feature off.
+const TL = await import(new URL("./token-ledger.mjs", import.meta.url).href).catch((e) => { if (e?.code !== "ERR_MODULE_NOT_FOUND") console.error("token-ledger disabled:", e?.message); return null; });
 const TAKEOVER = args.includes("--takeover");
 // Optional local docs dir (see header). Resolved once; "~" works like the shell.
 const DOCS_DIR = (() => {
@@ -467,8 +469,8 @@ async function collect() {
 // ---------- web ----------
 
 const T = ZH
-  ? { title: "Claude 多帳號用量", h5: "5 小時", week: "週", updated: "更新於", live: "即時", cached: "快取", none: "尚無資料 — 開一個該帳號的 Claude Code 視窗並送出一則訊息", empty: "找不到任何快照。先在各帳號跑過 statusline，或用 --live 啟動。", soon: "即將重置", expired: "已重置，等待新資料", auto: "每 30 秒自動更新", acctWord: " 個帳號", left: "已用", resetPrefix: "重置於 ", agoTail: "前", docs: "說明書", docsBack: "← 說明書目錄", dashBack: "← 儀表板", docsEmpty: "目錄裡沒有 .md 檔。", docsMissing: "找不到這份文件。" }
-  : { title: "Claude Multi-Account Usage", h5: "5-hour", week: "Weekly", updated: "updated ", live: "live", cached: "cached", none: "no data yet — open a Claude Code window on this account and send one message", empty: "No snapshots found. Run the statusline on each account first, or start with --live.", soon: "resetting", expired: "reset — awaiting fresh data", auto: "auto-refreshes every 30s", acctWord: " accounts", left: "used", resetPrefix: "resets ", agoTail: " ago", docs: "Docs", docsBack: "← doc index", dashBack: "← dashboard", docsEmpty: "No .md files in the docs dir.", docsMissing: "Document not found." };
+  ? { title: "Claude 多帳號用量", h5: "5 小時", week: "週", updated: "更新於", live: "即時", cached: "快取", none: "尚無資料 — 開一個該帳號的 Claude Code 視窗並送出一則訊息", empty: "找不到任何快照。先在各帳號跑過 statusline，或用 --live 啟動。", soon: "即將重置", expired: "已重置，等待新資料", auto: "每 30 秒自動更新", acctWord: " 個帳號", left: "已用", resetPrefix: "重置於 ", agoTail: "前", docs: "說明書", tokens: "用量明細", docsBack: "← 說明書目錄", dashBack: "← 儀表板", docsEmpty: "目錄裡沒有 .md 檔。", docsMissing: "找不到這份文件。" }
+  : { title: "Claude Multi-Account Usage", h5: "5-hour", week: "Weekly", updated: "updated ", live: "live", cached: "cached", none: "no data yet — open a Claude Code window on this account and send one message", empty: "No snapshots found. Run the statusline on each account first, or start with --live.", soon: "resetting", expired: "reset — awaiting fresh data", auto: "auto-refreshes every 30s", acctWord: " accounts", left: "used", resetPrefix: "resets ", agoTail: " ago", docs: "Docs", tokens: "Token usage", docsBack: "← doc index", dashBack: "← dashboard", docsEmpty: "No .md files in the docs dir.", docsMissing: "Document not found." };
 // acctWord doubles as the header's "N accounts" label above the single flat list.
 
 const PAGE = `<!doctype html>
@@ -601,7 +603,8 @@ async function refresh(){
   document.getElementById("sub").innerHTML = I.spin+'<span>'+T.auto+'</span>'+
     (j.live?'<span class="dot"></span><span class="livetxt">live</span>':'')+
     (j.demo?'<span>· demo</span>':'')+
-    (j.docs?'<span>·</span><a href="/docs" style="color:var(--t2)">'+T.docs+'</a>':'');
+    (j.docs?'<span>·</span><a href="/docs" style="color:var(--t2)">'+T.docs+'</a>':'')+
+    (j.tokens?'<span>·</span><a href="/tokens" style="color:var(--t2)">'+T.tokens+'</a>':'');
   document.getElementById("empty").hidden = j.accounts.length>0;
   // One card per account (collect() already merged same-email entries across
   // machines), ordered freshest-first — the account you most recently used
@@ -779,7 +782,14 @@ const server = createServer(async (req, res) => {
     } else if (req.url.startsWith("/api/usage")) {
       const accounts = await collect();
       res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify({ live: LIVE, demo: DEMO, docs: !!DOCS_DIR, accounts }));
+      res.end(JSON.stringify({ live: LIVE, demo: DEMO, docs: !!DOCS_DIR, tokens: !!TL, accounts }));
+    } else if (TL && /^\/(api\/)?tokens(\?|$)/.test(req.url)) {
+      const q = new URL(req.url, "http://x").searchParams.get("days");
+      const days = q === "all" ? null : [7, 14, 30, 90].includes(Number(q)) ? Number(q) : 14;
+      const agg = TL.aggregate(TL.loadLedger(snapshotDirs()), { days });
+      const api = req.url.startsWith("/api/");
+      res.writeHead(200, { "content-type": api ? "application/json; charset=utf-8" : "text/html; charset=utf-8" });
+      res.end(api ? JSON.stringify(agg) : TL.renderPage(agg, { lang: ZH ? "zh" : "en" }));
     } else if (req.url.startsWith("/docs") && DOCS_DIR) {
       serveDocs(req, res);
     } else {
