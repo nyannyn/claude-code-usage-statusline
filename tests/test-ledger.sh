@@ -112,6 +112,11 @@ check "TITLE custom-title beats a later ai-title" "$(echo "$A" | J "$S1.title")"
 check "TITLE last ai-title wins (title field fallback)" "$(echo "$A" | J "j.sessions.find(s=>s.sessionId==='sess2').title")" "AI only"
 check "TITLE subagent row carries no title yet session keeps parent's" "$(node -e 'const fs=require("fs");const r=fs.readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse).find(r=>r.sub);console.log(JSON.stringify(r.title))' "$U/ledger/files.jsonl")|$(echo "$A" | J "$S1.title")" '""|Custom T'
 check "RANGE --days 14 drops buckets older than the window" "$(CLAUDE_SL_USAGE_DIR="$U" node "$TL" report --days 1 --json | J "j.sessions.length")" "0"
+CSV="$(CLAUDE_SL_USAGE_DIR="$U" node "$TL" export)"
+check "CSV starts with a UTF-8 BOM" "$(printf '%s' "$CSV" | head -c 3 | od -An -tx1 | tr -d ' ')" "efbbbf"
+check "CSV total column sums to report total (main + sub + keep-warm)" "$(printf '%s' "$CSV" | node -e 'const l=require("fs").readFileSync(0,"utf8").slice(1).trim().split("\r\n").map(x=>x.split(","));const i=l[0].indexOf("total");console.log(l.slice(1).reduce((n,x)=>n+ +x[i],0))')" "$(echo "$A" | J "j.totalTokens+j.keepwarm.total")"
+check "CSV sub line carries the parent session title" "$(printf '%s' "$CSV" | grep ',sub,' | head -1 | cut -d, -f5)" "Custom T"
+check "CSV --days 1 keeps only the header" "$(CLAUDE_SL_USAGE_DIR="$U" node "$TL" export --days 1 | wc -l | tr -d ' ')" "1"
 
 # --- AC3b time zone ------------------------------------------------------------
 scn s3; node - "$R" "$TMP/fx.mjs" <<'NODE'
@@ -245,6 +250,14 @@ hasnt "ESC renderPage output has no raw <script>" "$P" "<script>"
 has   "ESC title is present, escaped" "$P" "&lt;script&gt;alert(1)"
 hasnt "ESC project and profile escaped too" "$P" "<u>"
 has   "PAGE contains the four blocks (bars + split)" "$P" 'class="bars"'
+has   "PAGE has the CSV export link for the shown range" "$P" 'href="/tokens.csv?days=all"'
+cat > "$TMP/csv.mjs" <<NODE
+import { exportCsv } from "$TL";
+process.stdout.write(exportCsv([{ path: "/x", profile: "p", project: "-x", sessionId: "s", sub: false, title: '=HYPERLINK("a,b")', buckets: { "2026-12-14|m": [1, 2, 3, 4, 5] } }]));
+NODE
+C="$(node "$TMP/csv.mjs")"
+has   "CSV formula-looking title is defused and quoted" "$C" ",\"'=HYPERLINK(\"\"a,b\"\")\","
+has   "CSV unpriced model leaves cost empty" "$C" ",15,12,,"
 
 # --- demo / import / help -----------------------------------------------------------------
 mkdir -p "$TMP/emptyhome"

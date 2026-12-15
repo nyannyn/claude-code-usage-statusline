@@ -221,8 +221,11 @@ CLAUDE_USAGE_DIRS='/mnt/c/Users/<你的帳號>/.claude-usage' node ~/.claude/das
 ```bash
 node ~/.claude/token-ledger.mjs scan             # 更新帳本(增量)
 node ~/.claude/token-ledger.mjs report [--days N|all] [--json]   # 預設近 14 天
+node ~/.claude/token-ledger.mjs export [--days N|all] > tokens.csv   # 預設匯出帳本裡全部
 node ~/.claude/token-ledger.mjs demo [--json]    # 內建假資料,不讀也不寫任何檔案
 ```
+
+`export` 輸出 CSV,一行是「一個紀錄檔 × 一天 × 一個模型」,也就是帳本保留的最細粒度:五種 token、合計、估算金額、對話主題、主對話或派工、是否保溫,以及該檔的回合數、最大上下文、壓縮次數和起訖時間。保溫對話也會匯出,用欄位標示。檔案是含 BOM 的 UTF-8,Excel 直接開中文不會亂碼。儀表板的用量明細頁有同樣的匯出連結,匯出目前選的區間(`/tokens.csv?days=N|all`)。
 
 | 環境變數 | 用途 |
 | --- | --- |

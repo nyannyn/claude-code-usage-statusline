@@ -3,6 +3,7 @@
 //
 //   node token-ledger.mjs scan                      update the ledger (incremental)
 //   node token-ledger.mjs report [--days N|all] [--json]
+//   node token-ledger.mjs export [--days N|all]     CSV of every ledger bucket (default: all)
 //   node token-ledger.mjs demo [--json]             built-in fake data, touches no file
 //
 // Zero dependencies, single file, usable without the dashboard. Importing this
@@ -264,6 +265,12 @@ function priceFor(prices, model) {
   return best === null ? null : prices[best];
 }
 
+function bucketCost(prices, model, b) {
+  if (b.every((x) => x === 0)) return 0; // nothing to price (e.g. <synthetic>)
+  const p = priceFor(prices, model);
+  return p ? (b[0] * p.input + b[1] * p.output + b[2] * p.cacheRead + b[3] * p.cache5m + b[4] * p.cache1h) / 1e6 : null;
+}
+
 const emptyTok = () => ({ input: 0, output: 0, cacheRead: 0, cache5m: 0, cache1h: 0, total: 0, totalNoCacheRead: 0, cost: 0 });
 const addCost = (a, b) => (a === null || b === null ? null : a + b);
 
@@ -317,12 +324,8 @@ export function aggregate(rows, { days = null, now = Date.now(), tz = DEFAULT_TZ
       const date = k.slice(0, bar), model = k.slice(bar + 1);
       if (cutoff !== null && date < cutoff) continue;
       s._hit = true;
-      const p = priceFor(prices, model);
-      const zero = b.every((x) => x === 0);
-      let cost = null;
-      if (zero) cost = 0; // nothing to price (e.g. <synthetic>)
-      else if (p) cost = (b[0] * p.input + b[1] * p.output + b[2] * p.cacheRead + b[3] * p.cache5m + b[4] * p.cache1h) / 1e6;
-      else unpriced.add(model);
+      const cost = bucketCost(prices, model, b);
+      if (cost === null) unpriced.add(model);
       addBucket(r.sub ? s.sub : s.main, b, cost);
       if (s.keepwarm) continue;
       const one = emptyTok();
@@ -364,6 +367,45 @@ export function aggregate(rows, { days = null, now = Date.now(), tz = DEFAULT_TZ
     split, byProject: rank(byProject, "project"), byProfile: rank(byProfile, "profile"),
     unpriced: [...unpriced].sort(),
   };
+}
+
+// ---------------------------------------------------------------- export
+
+// Everything the ledger holds, one CSV line per transcript file x day x model
+// (the finest grain kept), keep-warm included and flagged. UTF-8 with BOM so
+// Excel opens CJK titles correctly.
+export function exportCsv(rows, { days = null, now = Date.now(), tz = DEFAULT_TZ } = {}) {
+  const prices = loadPrices();
+  const cutoff = days == null ? null : dayOf(now - (days - 1) * 86400000, tz);
+  const titles = new Map(); // a session's title comes from its main file
+  for (const r of rows) if (!r.sub && r.title) titles.set(`${r.profile}\u0000${r.sessionId}`, r.title);
+  const q = (v) => {
+    let x = String(v ?? "");
+    if (typeof v === "string" && /^[=+\-@\t\r]/.test(x)) x = "'" + x; // keep Excel from running a title as a formula
+    return /[",\r\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x;
+  };
+  const out = [[
+    "date", "profile", "project", "sessionId", "sessionTitle", "kind", "agentFile", "keepwarm", "model",
+    ...KEYS, "total", "totalNoCacheRead", "costUSD", "fileTitle", "fileTurns", "fileCtxPeak", "fileCompactions",
+    "fileFirstTs", "fileLastTs", "path",
+  ]];
+  for (const r of rows) {
+    for (const [k, b] of Object.entries(r.buckets || {})) {
+      const bar = k.indexOf("|");
+      const date = k.slice(0, bar), model = k.slice(bar + 1);
+      if (cutoff !== null && date < cutoff) continue;
+      const sum = b[0] + b[1] + b[2] + b[3] + b[4];
+      const cost = bucketCost(prices, model, b);
+      out.push([
+        date, r.profile, r.project, r.sessionId, titles.get(`${r.profile}\u0000${r.sessionId}`) || "", r.sub ? "sub" : "main",
+        r.sub ? basename(r.path) : "", r.keepwarm ? 1 : 0, model, ...b, sum, sum - b[2], cost === null ? "" : cost.toFixed(6),
+        r.title || "", r.turns || 0, r.ctxPeak || 0, r.compactions || 0, r.firstTs || "", r.lastTs || "", r.path,
+      ]);
+    }
+  }
+  const [hdr, ...body] = out;
+  body.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return "﻿" + [hdr, ...body].map((l) => l.map(q).join(",")).join("\r\n") + "\r\n";
 }
 
 // ---------------------------------------------------------------- report
@@ -442,12 +484,12 @@ const L = {
   zh: {
     title: "Token 帳本", empty: "尚無資料。先跑 node token-ledger.mjs scan", top: "主題排行", daily: "每日用量", split: "main / sub 佔比",
     proj: "專案", prof: "Profile", topic: "主題", turns: "輪數", share: "佔比", cost: "金額", noCr: "不含讀快取",
-    kw: "保溫排程", sess: "個 session", unpriced: "部分模型無價格", none: "(無主題)",
+    kw: "保溫排程", sess: "個 session", csv: "匯出 CSV（此區間全部明細）", unpriced: "部分模型無價格", none: "(無主題)",
   },
   en: {
     title: "Token ledger", empty: "No data yet. Run node token-ledger.mjs scan first", top: "Top sessions", daily: "Daily usage", split: "main / sub split",
     proj: "Projects", prof: "Profiles", topic: "Title", turns: "Turns", share: "Share", cost: "Cost", noCr: "excl. cache read",
-    kw: "Keep-warm schedules", sess: "sessions", unpriced: "some models have no price", none: "(untitled)",
+    kw: "Keep-warm schedules", sess: "sessions", csv: "Export CSV (all detail in this range)", unpriced: "some models have no price", none: "(untitled)",
   },
 };
 
@@ -456,7 +498,7 @@ export function renderPage(agg, { lang = "zh" } = {}) {
   const head = `<!doctype html><html lang="${lang === "en" ? "en" : "zh-Hant"}"><head><meta charset="utf-8"><title>${esc(t.title)}</title>
 <style>body{font:14px system-ui,sans-serif;margin:24px;color:#222}table{border-collapse:collapse;margin:8px 0 24px}td,th{padding:3px 10px;border-bottom:1px solid #ddd;text-align:left}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.bars{display:flex;align-items:flex-end;gap:3px;height:160px;margin:8px 0 24px}.bar small{font-size:10px;color:#888;text-align:center;white-space:nowrap}
-.bar{flex:1;display:flex;flex-direction:column-reverse;min-width:6px}.m{background:#4c78a8}.s{background:#f58518}.lg i{display:inline-block;width:10px;height:10px;margin:0 4px 0 12px}</style></head><body><p><a href="/">${lang === "en" ? "← Dashboard" : "← 儀表板"}</a></p><h1>${esc(t.title)}</h1><p>${[7, 14, 30, 90, "all"].map((d) => { const lb = d === "all" ? (lang === "en" ? "All" : "全部") : d; return (agg && (agg.days ?? "all") === d) ? `<b>${lb}</b>` : `<a href="/tokens?days=${d}">${lb}</a>`; }).join(" · ")}</p>`;
+.bar{flex:1;display:flex;flex-direction:column-reverse;min-width:6px}.m{background:#4c78a8}.s{background:#f58518}.lg i{display:inline-block;width:10px;height:10px;margin:0 4px 0 12px}</style></head><body><p><a href="/">${lang === "en" ? "← Dashboard" : "← 儀表板"}</a></p><h1>${esc(t.title)}</h1><p>${[7, 14, 30, 90, "all"].map((d) => { const lb = d === "all" ? (lang === "en" ? "All" : "全部") : d; return (agg && (agg.days ?? "all") === d) ? `<b>${lb}</b>` : `<a href="/tokens?days=${d}">${lb}</a>`; }).join(" · ")} · <a href="/tokens.csv?days=${agg?.days ?? "all"}" download>${esc(t.csv)}</a></p>`;
   if (!agg || !agg.sessions.length && !agg.daily.length && !agg.keepwarm?.sessions) {
     return `${head}<p>${esc(t.empty)}</p></body></html>`;
   }
@@ -519,13 +561,14 @@ const USAGE = `token-ledger — per-file token ledger for Claude Code transcript
 
   node token-ledger.mjs scan                            update the ledger
   node token-ledger.mjs report [--days N|all] [--json]  default: 14 days
+  node token-ledger.mjs export [--days N|all]           CSV of every ledger bucket; default: all
   node token-ledger.mjs demo [--json]                   fake data, touches no file
   node token-ledger.mjs help
 `;
 
-function parseDays(args) {
+function parseDays(args, def = 14) {
   const i = args.indexOf("--days");
-  if (i < 0) return 14;
+  if (i < 0) return def;
   const v = args[i + 1];
   if (v === "all") return null;
   const n = Number(v);
@@ -542,6 +585,10 @@ async function main(argv) {
     if (!existsSync(file)) { console.log("尚無帳本，先跑 node token-ledger.mjs scan"); return; }
     const agg = aggregate(loadLedger(usageDir()), { days: parseDays(rest), now: Date.now(), tz });
     console.log(rest.includes("--json") ? JSON.stringify(agg, null, 2) : renderReport(agg));
+    return;
+  }
+  if (cmd === "export") {
+    process.stdout.write(exportCsv(loadLedger(usageDir()), { days: parseDays(rest, null), now: Date.now(), tz }));
     return;
   }
   if (cmd === "demo") {

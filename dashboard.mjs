@@ -783,6 +783,11 @@ const server = createServer(async (req, res) => {
       const accounts = await collect();
       res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
       res.end(JSON.stringify({ live: LIVE, demo: DEMO, docs: !!DOCS_DIR, tokens: !!TL, accounts }));
+    } else if (TL && /^\/tokens\.csv(\?|$)/.test(req.url)) {
+      const q = new URL(req.url, "http://x").searchParams.get("days");
+      const days = [7, 14, 30, 90].includes(Number(q)) ? Number(q) : null;
+      res.writeHead(200, { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="claude-tokens-${days ?? "all"}d-${new Date().toISOString().slice(0, 10)}.csv"` });
+      res.end(TL.exportCsv(TL.loadLedger(snapshotDirs()), { days }));
     } else if (TL && /^\/(api\/)?tokens(\?|$)/.test(req.url)) {
       const q = new URL(req.url, "http://x").searchParams.get("days");
       const days = q === "all" ? null : [7, 14, 30, 90].includes(Number(q)) ? Number(q) : 14;

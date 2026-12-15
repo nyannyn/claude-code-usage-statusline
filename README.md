@@ -243,8 +243,11 @@ The installer (see Install above) puts the script at `~/.claude/token-ledger.mjs
 ```bash
 node ~/.claude/token-ledger.mjs scan             # update the ledger (incremental)
 node ~/.claude/token-ledger.mjs report [--days N|all] [--json]   # default: last 14 days
+node ~/.claude/token-ledger.mjs export [--days N|all] > tokens.csv   # default: everything in the ledger
 node ~/.claude/token-ledger.mjs demo [--json]    # built-in fake data, reads and writes nothing
 ```
+
+`export` writes one CSV line per transcript file × day × model, the finest grain the ledger keeps: the five token kinds, total, estimated cost, the session title, main/sub, keep-warm flag and the file's turns, context peak, compactions and timestamps. Keep-warm lines are included and flagged. The file is UTF-8 with a BOM so Excel shows CJK titles correctly. The dashboard's token page has the same export as a link, for whichever range is selected (`/tokens.csv?days=N|all`).
 
 | Env var | Meaning |
 | --- | --- |
